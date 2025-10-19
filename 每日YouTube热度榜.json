@@ -1,0 +1,346 @@
+{
+  "name": "每日YouTube热度榜",
+  "nodes": [
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "90ca5278-f30d-485b-aabf-721be0ca3140",
+              "name": "q",
+              "value": "AI",
+              "type": "string"
+            },
+            {
+              "id": "54f4af29-9650-4227-9801-0437f07e6182",
+              "name": "regionCode",
+              "value": "US",
+              "type": "string"
+            },
+            {
+              "id": "d630db99-5db6-4d60-9abd-ff3bf0d4cc37",
+              "name": "apiKey",
+              "value": "AIzaSyCahoRaimEOCQJ8xDbUgL8oxxO2nx47zaU",
+              "type": "string"
+            },
+            {
+              "id": "47f8eb54-a6fd-4119-8f3b-5486a5fe4b3b",
+              "name": "hoursBack",
+              "value": 24,
+              "type": "number"
+            },
+            {
+              "id": "eccc623a-db6e-482a-aa69-a1162eaa52d0",
+              "name": "maxResults",
+              "value": 50,
+              "type": "number"
+            },
+            {
+              "id": "7603f00c-2ea7-4555-b489-ee8abc4b57c1",
+              "name": "topN",
+              "value": 10,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        224,
+        0
+      ],
+      "id": "de772be8-2ffa-48ce-a01d-1e22df6a47f5",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 计算 publishedAfter = 当前时间 - hoursBack（ISO格式）\nconst hoursBack = $json.hoursBack || 24;\nconst now = new Date();\nconst past = new Date(now.getTime() - hoursBack * 60 * 60 * 1000);\nreturn [{\n  publishedAfter: past.toISOString(),\n  q: $json.q,\n  regionCode: $json.regionCode,\n  maxResults: $json.maxResults,\n  apiKey: $json.apiKey,\n  topN: $json.topN\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "2789b364-c7e7-47b2-bb55-7a3636e86f40",
+      "name": "Code(计算时间窗)"
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/youtube/v3/search",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "key",
+              "value": "={{$json.apiKey}}"
+            },
+            {
+              "name": "q",
+              "value": "={{$json.q}}"
+            },
+            {
+              "name": "maxResults",
+              "value": "={{$json.maxResults}}"
+            },
+            {
+              "name": "publishedAfter",
+              "value": "={{$json.publishedAfter}}"
+            },
+            {
+              "name": "regionCode",
+              "value": "={{$json.regionCode}}"
+            },
+            {
+              "name": "part",
+              "value": "snippet"
+            },
+            {
+              "name": "type",
+              "value": "video"
+            },
+            {
+              "name": "order",
+              "value": "viewCount"
+            }
+          ]
+        },
+        "options": {
+          "queryParameterArrays": "brackets"
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        672,
+        0
+      ],
+      "id": "30a187f0-c056-46fc-b934-0da69f80d137",
+      "name": "HTTP Search"
+    },
+    {
+      "parameters": {
+        "jsCode": "// 从 search 结果里抽取 videoId，聚合为一个逗号串\nconst ids = items\n  .map(it => it.json?.id?.videoId || it.json?.items?.id?.videoId)\n  .filter(Boolean);\n\nif (ids.length === 0) {\n  const all = [];\n  for (const it of items) {\n    if (Array.isArray(it.json.items)) {\n      for (const sub of it.json.items) {\n        const vid = sub?.id?.videoId;\n        if (vid) all.push(vid);\n      }\n    }\n  }\n  if (all.length === 0) return [{ ids: [], idString: \"\", apiKey: $input.first().json.apiKey }];\n  return [{ ids: all, idString: all.join(\",\"), apiKey: $input.first().json.apiKey }];\n}\n\n// ✅ 注意这里从上一节点取 apiKey\nreturn [{\n  ids,\n  idString: ids.join(\",\"),\n  apiKey: $input.first().json.apiKey  // 从输入流的第一项拿 apiKey\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        0
+      ],
+      "id": "76faaad4-9bf0-4996-b2e8-8fa2af2e867c",
+      "name": "Code收集ID"
+    },
+    {
+      "parameters": {
+        "url": "https://www.googleapis.com/youtube/v3/videos",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "key",
+              "value": "={{$node[\"Code(计算时间窗)\"].json.apiKey}}"
+            },
+            {
+              "name": "part",
+              "value": "snippet,statistics,contentDetails"
+            },
+            {
+              "name": "id",
+              "value": "={{$json.idString}}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1120,
+        0
+      ],
+      "id": "268915d5-a15a-404d-8e8f-1caaefd3e0dc",
+      "name": "HTTP Videos"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ===== 1️⃣ 获取视频列表 =====\nlet videos = [];\nif (Array.isArray(items[0].json.items)) {\n  videos = items[0].json.items;\n} else {\n  videos = items.map(i => i.json);\n}\n\n// ===== 2️⃣ 过滤无效项、去重、排除直播和Shorts =====\n\n// ① 排除重复（用视频id去重）\nconst seen = new Set();\n\n// ② 过滤逻辑\nvideos = videos.filter(v => {\n  const vid = v.id?.videoId || v.id; // id可能在不同层级\n  if (!vid || seen.has(vid)) return false;\n  seen.add(vid);\n\n  // 排除直播（liveBroadcastContent === 'live' 或 'upcoming'）\n  const live = v.snippet?.liveBroadcastContent;\n  if (live === \"live\" || live === \"upcoming\") return false;\n\n  // 排除 Shorts（时长 < 1 分钟）\n  // duration 形如 \"PT1M23S\"、\"PT45S\"\n  const dur = v.contentDetails?.duration || \"\";\n  const minutes = dur.match(/(\\d+)M/) ? parseInt(dur.match(/(\\d+)M/)[1]) : 0;\n  const seconds = dur.match(/(\\d+)S/) ? parseInt(dur.match(/(\\d+)S/)[1]) : 0;\n  const totalSec = minutes * 60 + seconds;\n  if (totalSec < 60) return false;\n\n  return true;\n});\n\n// ===== 3️⃣ 提取字段 =====\nconst rows = videos.map(v => {\n  const views = v.statistics?.viewCount ? parseInt(v.statistics.viewCount, 10) : 0;\n  const likes = v.statistics?.likeCount ? parseInt(v.statistics.likeCount, 10) : 0;\n  const comments = v.statistics?.commentCount ? parseInt(v.statistics.commentCount, 10) : 0;\n\n  return {\n    id: v.id?.videoId || v.id,\n    title: v.snippet?.title,\n    url: `https://www.youtube.com/watch?v=${v.id?.videoId || v.id}`,\n    channelTitle: v.snippet?.channelTitle,\n    publishedAt: v.snippet?.publishedAt,\n    views,\n    likes,\n    comments\n  };\n});\n\n// ===== 4️⃣ 排序与截取前N条 =====\nrows.sort((a, b) => b.views - a.views);\nconst topN = $json.topN ?? 10;\n\n// ===== 5️⃣ 输出 =====\nreturn rows.slice(0, topN).map(r => ({ json: r }));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        0
+      ],
+      "id": "bc296b02-f716-400f-b390-c73117612de2",
+      "name": "Code 排序格式化"
+    },
+    {
+      "parameters": {
+        "jsCode": "// === 构建 HTML 邮件正文 ===\nconst rows = items.map((i, idx) => {\n  const j = i.json;\n  const published = new Date(j.publishedAt).toLocaleString('zh-CN', { hour12: false });\n  const num = (n) => (typeof n === 'number' ? n.toLocaleString('zh-CN') : (parseInt(n||0,10)||0).toLocaleString('zh-CN'));\n  return `\n    <tr>\n      <td style=\"padding:6px;text-align:center;\">${idx+1}</td>\n      <td style=\"padding:6px;\"><a href=\"${j.url}\" target=\"_blank\">${(j.title||'').replace(/&/g,'&amp;')}</a></td>\n      <td style=\"padding:6px;\">${j.channelTitle||''}</td>\n      <td style=\"padding:6px;\">${published}</td>\n      <td style=\"padding:6px;text-align:right;\">${num(j.views)}</td>\n      <td style=\"padding:6px;text-align:right;\">${num(j.likes)}</td>\n      <td style=\"padding:6px;text-align:right;\">${num(j.comments)}</td>\n    </tr>`;\n}).join('');\n\nconst html = `\n  <div style=\"font-family:Segoe UI,Helvetica,Arial,sans-serif;\">\n    <h2>每日 YouTube 热度榜（已排除直播与 Shorts）</h2>\n    <p>关键词：<b>${$node[\"Edit Fields\"].json.q}</b> | 地区：<b>${$node[\"Edit Fields\"].json.regionCode}</b> | Top <b>${$node[\"Edit Fields\"].json.topN}</b></p>\n    <table border=\"1\" cellspacing=\"0\" cellpadding=\"0\" style=\"border-collapse:collapse;font-size:14px;\">\n      <thead style=\"background:#f5f5f5;\">\n        <tr>\n          <th style=\"padding:6px;\">#</th>\n          <th style=\"padding:6px;\">标题</th>\n          <th style=\"padding:6px;\">频道</th>\n          <th style=\"padding:6px;\">发布时间</th>\n          <th style=\"padding:6px;\">播放</th>\n          <th style=\"padding:6px;\">点赞</th>\n          <th style=\"padding:6px;\">评论</th>\n        </tr>\n      </thead>\n      <tbody>${rows}</tbody>\n    </table>\n    <p style=\"margin-top:12px;color:#666;\">生成时间：${new Date().toLocaleString('zh-CN',{hour12:false})}</p>\n  </div>\n`;\n\nreturn [{\n  html,\n  subject: `每日YouTube热度榜 | Top ${$node[\"Edit Fields\"].json.topN} | ${new Date().toISOString().slice(0,10)}`\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1568,
+        0
+      ],
+      "id": "b35f9844-7f1f-40bd-8c2e-9db36de67b38",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "fromEmail": "1339002054@qq.com",
+        "toEmail": "1339002054@qq.com",
+        "subject": "={{$json.subject}}",
+        "html": "={{$json.html}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1776,
+        0
+      ],
+      "id": "8f2ca0f3-17bb-4f67-9a09-a9d5180450d1",
+      "name": "Send email",
+      "webhookId": "7d0cee1c-0ca3-4282-92fd-0ddcfee9a49a",
+      "credentials": {
+        "smtp": {
+          "id": "ALrm7BkCjIni9zu8",
+          "name": "SMTP account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "id": "575865f9-1fc6-45e3-8100-efbfc3e1fe5e",
+      "name": "Schedule Trigger"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Code(计算时间窗)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code(计算时间窗)": {
+      "main": [
+        [
+          {
+            "node": "HTTP Search",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Search": {
+      "main": [
+        [
+          {
+            "node": "Code收集ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code收集ID": {
+      "main": [
+        [
+          {
+            "node": "HTTP Videos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Videos": {
+      "main": [
+        [
+          {
+            "node": "Code 排序格式化",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code 排序格式化": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Send email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "3c2a1135-412b-437e-86e9-daca7ff7d3bb",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "e81fd448caf9338e5c8f20f0686d8bb2ca0fc1f29e666f900cdbd3df15973c92"
+  },
+  "id": "FownWPjZ92LWdxyu",
+  "tags": [
+    {
+      "createdAt": "2025-10-16T13:42:48.942Z",
+      "updatedAt": "2025-10-16T13:42:48.942Z",
+      "id": "y99LpdFzhUG9l7Tb",
+      "name": "YouTube"
+    }
+  ]
+}

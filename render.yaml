@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: n8n-on-render
+    env: docker
+    plan: free
+    autoDeploy: true
+    # Render detects Dockerfile automatically
+    envVars:
+      - key: N8N_BASIC_AUTH_ACTIVE
+        value: "true"
+      - key: N8N_BASIC_AUTH_USER
+        value: "admin"
+      - key: N8N_BASIC_AUTH_PASSWORD
+        value: "change_me"
+      - key: N8N_ENCRYPTION_KEY
+        value: "PLEASE_REPLACE_WITH_32_CHAR_RANDOM"
+      - key: GENERIC_TIMEZONE
+        value: "Asia/Shanghai"
+      # If you add a free Render PostgreSQL, you can point n8n to it via URL:
+      # - key: DB_POSTGRESDB_CONNECTION_URL
+      #   value: "postgres://user:pass@host:5432/dbname"
